@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>人审时效分析看板</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, 'Microsoft YaHei', sans-serif; background: #f5f7fa; color: #333; }
+.header { background: #1e3a5f; color: #fff; padding: 16px 24px; }
+.header h1 { font-size: 20px; font-weight: 600; }
+.header span { font-size: 13px; opacity: 0.7; margin-left: 12px; }
+.container { max-width: 1400px; margin: 0 auto; padding: 20px 24px; }
+.card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.1); margin-bottom: 16px; overflow: hidden; }
+.card-header { padding: 14px 20px; border-bottom: 1px solid #eef0f4; font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.card-body { padding: 20px; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; background: #e8ecf1; color: #555; }
+.badge-ok { background: #d1fae5; color: #065f46; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; transition: all .2s; }
+.btn-primary { background: #1e3a5f; color: #fff; }
+.btn-primary:hover { background: #2a4f7a; }
+.btn-outline { background: #fff; border: 1px solid #d0d5dd; color: #333; }
+.btn-outline:hover { background: #f5f7fa; }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+input[type=file] { display: none; }
+.file-label { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border: 1px dashed #d0d5dd; border-radius: 6px; cursor: pointer; font-size: 14px; color: #666; transition: all .2s; }
+.file-label:hover { border-color: #1e3a5f; color: #1e3a5f; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { background: #f8f9fc; padding: 10px 12px; text-align: left; font-weight: 600; border-bottom: 2px solid #eef0f4; white-space: nowrap; }
+td { padding: 8px 12px; border-bottom: 1px solid #f0f2f5; }
+tr:hover td { background: #f8f9fc; }
+.table-wrap { overflow-x: auto; max-height: 500px; overflow-y: auto; }
+.pagination { display: flex; align-items: center; gap: 8px; padding: 12px; justify-content: center; font-size: 13px; }
+.tabs { display: flex; gap: 0; border-bottom: 2px solid #eef0f4; margin-bottom: 16px; }
+.tab { padding: 10px 20px; cursor: pointer; font-size: 14px; color: #666; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all .2s; }
+.tab.active { color: #1e3a5f; border-bottom-color: #1e3a5f; font-weight: 600; }
+.tab:hover { color: #1e3a5f; }
+.analysis-text { line-height: 1.8; font-size: 14px; white-space: pre-wrap; }
+.stat-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 12px 0; }
+.stat-card { background: #f8f9fc; border-radius: 6px; padding: 12px; text-align: center; }
+.stat-card .label { font-size: 12px; color: #888; }
+.stat-card .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+.stat-card .value.audio { color: #8b5cf6; }
+.stat-card .value.video { color: #06b6d4; }
+.stat-card .value.image { color: #10b981; }
+.stat-card .value.text { color: #f59e0b; }
+.stat-card .value.media { color: #f97316; }
+.stat-card .value.graphic { color: #3b82f6; }
+.empty-state { text-align: center; padding: 40px; color: #999; font-size: 14px; }
+.empty-state .icon { font-size: 40px; margin-bottom: 12px; }
+select { padding: 8px 12px; border: 1px solid #d0d5dd; border-radius: 6px; font-size: 14px; background: #fff; }
+.toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; border-radius: 6px; color: #fff; font-size: 14px; z-index: 9999; animation: slideIn .3s; }
+.toast-success { background: #065f46; }
+.toast-error { background: #991b1b; }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+.loading { text-align: center; padding: 20px; color: #999; }
+@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .stat-grid { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<div class="header"><h1>人审时效分析看板 <span>实时场景 · 获取到审出平均耗时</span></h1></div>
+<div class="container">
+
+<!-- Status -->
+<div class="card">
+  <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+    <div id="statusInfo"><span class="badge">未加载基础数据</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <label class="file-label" onclick="document.getElementById('initFile').click()">📄 上传基础数据文件</label>
+      <input type="file" id="initFile" accept=".xlsx" onchange="uploadInit(this)">
+      <label class="file-label" onclick="document.getElementById('pushFile').click()">📤 上传日推送文件</label>
+      <input type="file" id="pushFile" accept=".xlsx" onchange="uploadPush(this)">
+    </div>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('data',this)">📋 新数据源底表</div>
+  <div class="tab" onclick="switchTab('analysis',this)">📊 周分析</div>
+  <div class="tab" onclick="switchTab('config',this)">⚙️ 场景配置</div>
+  <div class="tab" onclick="switchTab('conclusion',this)">📝 分析结论</div>
+</div>
+
+<!-- Tab: Data -->
+<div id="tab-data">
+  <div class="card">
+    <div class="card-header">📋 新数据源底表 <span class="badge" id="rowCount">0行</span></div>
+    <div class="card-body">
+      <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;">
+        <span class="badge">日期范围: <span id="dateRange">-</span></span>
+        <input type="text" id="searchInput" placeholder="搜索审核场景..." style="padding:6px 12px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px;flex:1;max-width:300px;" oninput="filterTable()">
+      </div>
+      <div class="table-wrap" id="masterTableWrap"><div class="empty-state"><div class="icon">📋</div>请上传基础数据文件</div></div>
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Tab: Analysis -->
+<div id="tab-analysis" style="display:none;">
+  <div class="card">
+    <div class="card-header">📊 实时场景按类型平均耗时</div>
+    <div class="card-body">
+      <div style="margin-bottom:16px;display:flex;gap:12px;align-items:center;">
+        <label>选择周：</label>
+        <select id="weekSelect" onchange="loadAnalysis()">
+          <option value="17">W17 (4/24~4/30)</option>
+          <option value="18">W18 (5/1~5/7)</option>
+          <option value="19" selected>W19 (5/8~5/14)</option>
+          <option value="20">W20 (5/15~5/21)</option>
+        </select>
+        <button class="btn btn-outline btn-sm" onclick="loadAnalysis()">刷新</button>
+        <span class="badge" id="analysisCount"></span>
+      </div>
+      <div id="analysisResult"><div class="empty-state">暂无数据</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Tab: Config -->
+<div id="tab-config" style="display:none;">
+  <div class="card">
+    <div class="card-header">⚙️ 场景配置 <span class="badge" id="configCount"></span></div>
+    <div class="card-body">
+      <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="showAddConfig()">➕ 新增场景</button>
+        <input type="text" id="configSearch" placeholder="搜索场景..." style="padding:6px 12px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px;flex:1;max-width:300px;" oninput="renderConfig()">
+        <span class="badge" id="configModified" style="display:none;background:#fef3c7;color:#92400e;">⚠️ 包含自定义修改</span>
+      </div>
+      <div class="table-wrap" id="configTableWrap" style="max-height:480px;"><div class="empty-state">正在加载...</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Add/Edit Config Modal -->
+<div id="configModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.4);z-index:1000;align-items:center;justify-content:center;">
+  <div style="background:#fff;border-radius:10px;padding:24px;width:480px;max-width:90vw;box-shadow:0 10px 40px rgba(0,0,0,.2);">
+    <h3 style="margin-bottom:16px;" id="configModalTitle">新增场景</h3>
+    <div style="display:grid;gap:12px;">
+      <div><label style="font-size:13px;color:#666;">场景名称 *</label><input id="cfgScene" style="width:100%;padding:8px 12px;border:1px solid #d0d5dd;border-radius:6px;font-size:14px;margin-top:4px;" placeholder="输入审核场景名称"></div>
+      <div><label style="font-size:13px;color:#666;">场景分类</label><input id="cfgCategory" style="width:100%;padding:8px 12px;border:1px solid #d0d5dd;border-radius:6px;font-size:14px;margin-top:4px;" placeholder="如：动态内容、用户资料"></div>
+      <div><label style="font-size:13px;color:#666;">团队</label><input id="cfgTeam" style="width:100%;padding:8px 12px;border:1px solid #d0d5dd;border-radius:6px;font-size:14px;margin-top:4px;" placeholder="如：自有、BPO-阿里"></div>
+      <div><label style="font-size:13px;color:#666;">时效要求</label><input id="cfgTiming" style="width:100%;padding:8px 12px;border:1px solid #d0d5dd;border-radius:6px;font-size:14px;margin-top:4px;" placeholder="如：5min、10min、24h"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div><label style="font-size:13px;color:#666;">类型</label>
+          <select id="cfgType" style="width:100%;padding:8px 12px;border:1px solid #d0d5dd;border-radius:6px;font-size:14px;margin-top:4px;">
+            <option value="">-</option><option>融媒体</option><option>文字</option><option>图像</option><option>音频</option><option>图文</option><option>视频</option>
+          </select>
+        </div>
+        <div><label style="font-size:13px;color:#666;">是否实时</label>
+          <select id="cfgRealtime" style="width:100%;padding:8px 12px;border:1px solid #d0d5dd;border-radius:6px;font-size:14px;margin-top:4px;">
+            <option value="">-</option><option>实时</option><option>非实时</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
+      <button class="btn btn-outline" onclick="closeConfig()">取消</button>
+      <button class="btn btn-primary" onclick="saveConfig()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Tab: Conclusion -->
+<div id="tab-conclusion" style="display:none;">
+  <div class="card">
+    <div class="card-header">📝 分析结论</div>
+    <div class="card-body">
+      <div style="margin-bottom:16px;display:flex;gap:12px;align-items:center;">
+        <label>维度：</label>
+        <select id="conclusionMode" onchange="loadConclusion()">
+          <option value="week">按周</option>
+          <option value="month">按月</option>
+        </select>
+        <select id="conclusionWeek" onchange="loadConclusion()">
+          <option value="W17">W17</option>
+          <option value="W18">W18</option>
+          <option value="W19" selected>W19</option>
+        </select>
+        <button class="btn btn-primary btn-sm" onclick="loadConclusion()">生成结论</button>
+      </div>
+      <div class="analysis-text" id="conclusionText"><div class="empty-state">点击「生成结论」查看</div></div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+let allData = { rows: [], columns: [] };
+let pageSize = 50;
+let currentPage = 1;
+
+function toast(msg, type='success') {
+  const t = document.createElement('div');
+  t.className = `toast toast-${type}`;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+function switchTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-data').style.display = name === 'data' ? '' : 'none';
+  document.getElementById('tab-analysis').style.display = name === 'analysis' ? '' : 'none';
+  document.getElementById('tab-conclusion').style.display = name === 'conclusion' ? '' : 'none';
+  if (name === 'analysis') loadAnalysis();
+  if (name === 'conclusion') loadConclusion();
+}
+
+async function uploadInit(input) {
+  const f = input.files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append('file', f);
+  const r = await fetch('/api/init', { method: 'POST', body: fd }).then(r => r.json());
+  if (r.ok) { toast(r.msg); loadStatus(); loadMaster(); }
+  else toast(r.error, 'error');
+  input.value = '';
+}
+
+async function uploadPush(input) {
+  const f = input.files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append('file', f);
+  const r = await fetch('/api/upload', { method: 'POST', body: fd }).then(r => r.json());
+  if (r.ok) { toast(r.msg); loadStatus(); loadMaster(); }
+  else toast(r.error, 'error');
+  input.value = '';
+}
+
+async function loadStatus() {
+  const r = await fetch('/api/status').then(r => r.json());
+  if (r.loaded) {
+    const info = r.info;
+    document.getElementById('statusInfo').innerHTML = `
+      <span class="badge badge-ok">已加载</span>
+      <span class="badge">${info.rows}行</span>
+      <span class="badge">${info.date_range || ''}</span>
+    `;
+  } else {
+    document.getElementById('statusInfo').innerHTML = `<span class="badge">未加载基础数据</span>`;
+  }
+}
+
+async function loadMaster() {
+  const r = await fetch('/api/master').then(r => r.json());
+  if (r.total === 0) {
+    document.getElementById('masterTableWrap').innerHTML = '<div class="empty-state"><div class="icon">📋</div>暂无数据</div>';
+    return;
+  }
+  allData = r;
+  document.getElementById('rowCount').textContent = `${r.total}行`;
+  if (r.rows.length > 0 && r.rows[0]['日期']) {
+    const dates = r.rows.map(d => d['日期']).filter(Boolean);
+    document.getElementById('dateRange').textContent = `${dates[0]} ~ ${dates[dates.length-1]}`;
+  }
+  currentPage = 1;
+  renderTable();
+}
+
+function renderTable() {
+  const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  let filtered = allData.rows;
+  if (q) filtered = filtered.filter(r => (r['审核场景']||'').toLowerCase().includes(q) || (r['类型']||'').toLowerCase().includes(q));
+  
+  const total = filtered.length;
+  const pages = Math.ceil(total / pageSize);
+  const start = (currentPage - 1) * pageSize;
+  const page = filtered.slice(start, start + pageSize);
+  
+  const cols = ['日期','类型','审核场景','获取到审出','是否实时'];
+  const colMap = {};
+  allData.columns.forEach((c,i) => colMap[c] = i);
+  const colKeys = ['日期','类型','审核场景','获取到审出平均时间','场景处置分类'];
+  
+  let html = '<table><thead><tr>';
+  html += '<th>#</th><th>日期</th><th>类型</th><th>审核场景</th><th>获取到审出(s)</th><th>实时/非实时</th>';
+  html += '</tr></thead><tbody>';
+  if (page.length === 0) {
+    html += '<tr><td colspan="6" style="text-align:center;color:#999;">无匹配数据</td></tr>';
+  } else {
+    page.forEach((row, i) => {
+      const ridx = start + i + 1;
+      const t = row['类型'] || row['t'] || '-';
+      const scene = row['审核场景'] || '-';
+      const val = row['获取到审出平均时间'] || '';
+      const rt = row['场景处置分类'] || row['是否实时'] || '-';
+      html += `<tr><td>${ridx}</td><td>${row['日期']||''}</td><td>${t}</td><td>${scene}</td><td>${val}</td><td>${rt}</td></tr>`;
+    });
+  }
+  html += '</tbody></table>';
+  
+  document.getElementById('masterTableWrap').innerHTML = html;
+  
+  let pgHtml = `<button class="btn btn-outline btn-sm" onclick="goPage(1)" ${currentPage<=1?'disabled':''}>首页</button>`;
+  pgHtml += `<button class="btn btn-outline btn-sm" onclick="goPage(${currentPage-1})" ${currentPage<=1?'disabled':''}>上一页</button>`;
+  pgHtml += `<span>第 ${currentPage}/${pages} 页 (共${total}条)</span>`;
+  pgHtml += `<button class="btn btn-outline btn-sm" onclick="goPage(${currentPage+1})" ${currentPage>=pages?'disabled':''}>下一页</button>`;
+  pgHtml += `<button class="btn btn-outline btn-sm" onclick="goPage(${pages})" ${currentPage>=pages?'disabled':''}>末页</button>`;
+  document.getElementById('pagination').innerHTML = pgHtml;
+}
+
+function goPage(p) {
+  const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  let filtered = allData.rows;
+  if (q) filtered = filtered.filter(r => (r['审核场景']||'').toLowerCase().includes(q));
+  const pages = Math.ceil(filtered.length / pageSize);
+  currentPage = Math.max(1, Math.min(p, pages));
+  renderTable();
+}
+
+function filterTable() { currentPage = 1; renderTable(); }
+
+async function loadAnalysis() {
+  const wk = document.getElementById('weekSelect').value;
+  const r = await fetch('/api/analysis?mode=week').then(r => r.json());
+  const key = `W${wk}`;
+  if (!r[key]) {
+    document.getElementById('analysisResult').innerHTML = '<div class="empty-state">该周暂无数据</div>';
+    document.getElementById('analysisCount').textContent = '';
+    return;
+  }
+  const d = r[key];
+  document.getElementById('analysisCount').textContent = `${d.rows}条记录`;
+  const types = ['音频','视频','图文','融媒体','图像','文字'];
+  
+  // Week-over-week comparison section
+  let html = '';
+  if (d.prev && Object.keys(d.prev).length > 0) {
+    html += `<div style="margin-bottom:16px;"><strong>📈 与上周环比</strong></div>`;
+    html += `<table><thead><tr><th>类型</th><th>变化</th></tr></thead><tbody>`;
+    types.forEach(t => {
+      const cur = d.data[t];
+      const prv = d.prev[t];
+      if (cur !== undefined && prv !== undefined) {
+        const diff = cur - prv;
+        const pct = prv > 0 ? ((diff) / prv * 100).toFixed(1) : '-';
+        const arrow = diff > 0 ? '↑' : (diff < 0 ? '↓' : '→');
+        const color = diff > 0 ? '#991b1b' : (diff < 0 ? '#065f46' : '#666');
+        html += `<tr><td><strong>${t}</strong></td><td style="color:${color}">${arrow} ${Math.abs(diff).toFixed(2)}s (${pct}%)</td></tr>`;
+      }
+    });
+    // Total comparison
+    const tcur = d.total || 0;
+    const tprv = d.prev_total || 0;
+    const tdiff = tcur - tprv;
+    const tpct = tprv > 0 ? ((tdiff) / tprv * 100).toFixed(1) : '-';
+    const tarrow = tdiff > 0 ? '↑' : (tdiff < 0 ? '↓' : '→');
+    const tcolor = tdiff > 0 ? '#991b1b' : (tdiff < 0 ? '#065f46' : '#666');
+    html += `<tr style="background:#f0f4f8;font-weight:700;"><td>总计</td><td style="color:${tcolor}">${tarrow} ${Math.abs(tdiff).toFixed(2)}s (${tpct}%)</td></tr>`;
+    html += `</tbody></table>`;
+  } else {
+    html += `<div style="margin-bottom:16px;color:#999;">暂无上周数据对比</div>`;
+  }
+  
+  // Detail table
+  html += `<div style="margin-top:16px;"><strong>📋 本周各类型平均耗时</strong></div>`;
+  html += `<table style="margin-top:8px;"><thead><tr><th>类型</th><th>平均耗时(s)</th></tr></thead><tbody>`;
+  types.forEach(t => {
+    const v = d.data[t];
+    if (v !== undefined) {
+      html += `<tr><td><strong>${t}</strong></td><td>${v}s</td></tr>`;
+    }
+  });
+  const totalVal = d.total || '-';
+  html += `<tr style="background:#f0f4f8;font-weight:700;"><td>总计</td><td>${totalVal}s</td></tr>`;
+  html += `</tbody></table>`;
+  
+  document.getElementById('analysisResult').innerHTML = html;
+}
+
+async function loadConclusion() {
+  const mode = document.getElementById('conclusionMode').value;
+  const wk = document.getElementById('conclusionWeek').value;
+  const r = await fetch(`/api/conclusion?mode=${mode}&week=${wk}`).then(r => r.json());
+  document.getElementById('conclusionText').textContent = r.text || '暂无分析数据';
+}
+
+// ========== Config Management ==========
+let configData = [];
+let editingScene = null;
+
+async function loadConfig() {
+  const r = await fetch('/api/lookup').then(r => r.json());
+  configData = r.entries || [];
+  document.getElementById('configCount').textContent = `${r.total}个场景`;
+  renderConfig();
+}
+
+function renderConfig() {
+  const q = (document.getElementById('configSearch')?.value || '').toLowerCase();
+  let filtered = configData;
+  if (q) filtered = filtered.filter(e => (e['场景']||'').toLowerCase().includes(q));
+  
+  let html = '<table><thead><tr><th>场景</th><th>场景分类</th><th>类型</th><th>是否实时</th><th>团队</th><th>时效要求</th><th style="width:100px;">操作</th></tr></thead><tbody>';
+  if (filtered.length === 0) {
+    html += '<tr><td colspan="7" style="text-align:center;color:#999;">无匹配场景</td></tr>';
+  } else {
+    filtered.forEach(e => {
+      const s = e['场景'] || '';
+      html += `<tr>
+        <td><strong>${s}</strong></td>
+        <td>${e['场景分类']||'-'}</td>
+        <td><span class="badge">${e['类型']||'-'}</span></td>
+        <td>${e['是否实时']||'-'}</td>
+        <td>${e['团队']||'-'}</td>
+        <td>${e['时效要求']||'-'}</td>
+        <td>
+          <button class="btn btn-outline btn-sm" onclick="editConfig('${s.replace(/'/g,"\\'")}')">✏️</button>
+          <button class="btn btn-outline btn-sm" onclick="delConfig('${s.replace(/'/g,"\\'")}')" style="color:#991b1b;">🗑️</button>
+        </td>
+      </tr>`;
+    });
+  }
+  html += '</tbody></table>';
+  document.getElementById('configTableWrap').innerHTML = html;
+}
+
+function showAddConfig() {
+  editingScene = null;
+  document.getElementById('configModalTitle').textContent = '新增场景';
+  ['cfgScene','cfgCategory','cfgTeam','cfgTiming','cfgType','cfgRealtime'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('cfgScene').disabled = false;
+  document.getElementById('configModal').style.display = 'flex';
+}
+
+function editConfig(scene) {
+  const e = configData.find(x => x['场景'] === scene);
+  if (!e) return;
+  editingScene = scene;
+  document.getElementById('configModalTitle').textContent = `编辑场景：${scene}`;
+  document.getElementById('cfgScene').value = scene;
+  document.getElementById('cfgScene').disabled = true;
+  document.getElementById('cfgCategory').value = e['场景分类']||'';
+  document.getElementById('cfgTeam').value = e['团队']||'';
+  document.getElementById('cfgTiming').value = e['时效要求']||'';
+  document.getElementById('cfgType').value = e['类型']||'';
+  document.getElementById('cfgRealtime').value = e['是否实时']||'';
+  document.getElementById('configModal').style.display = 'flex';
+}
+
+function closeConfig() {
+  document.getElementById('configModal').style.display = 'none';
+}
+
+async function saveConfig() {
+  const scene = document.getElementById('cfgScene').value.trim();
+  if (!scene) { toast('请输入场景名称', 'error'); return; }
+  const data = {
+    '场景': scene,
+    '场景分类': document.getElementById('cfgCategory').value.trim(),
+    '团队': document.getElementById('cfgTeam').value.trim(),
+    '时效要求': document.getElementById('cfgTiming').value.trim(),
+    '类型': document.getElementById('cfgType').value,
+    '是否实时': document.getElementById('cfgRealtime').value,
+  };
+  const r = await fetch('/api/lookup/update', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  }).then(r => r.json());
+  if (r.ok) { toast(r.msg); closeConfig(); loadConfig(); }
+  else toast(r.error, 'error');
+}
+
+async function delConfig(scene) {
+  if (!confirm(`确定删除「${scene}」？`)) return;
+  const r = await fetch('/api/lookup/delete', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({'场景': scene})
+  }).then(r => r.json());
+  if (r.ok) { toast(r.msg); loadConfig(); }
+  else toast(r.error, 'error');
+}
+
+// Modify switchTab to include config
+const origSwitch = switchTab;
+switchTab = function(name, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-data').style.display = name === 'data' ? '' : 'none';
+  document.getElementById('tab-analysis').style.display = name === 'analysis' ? '' : 'none';
+  document.getElementById('tab-config').style.display = name === 'config' ? '' : 'none';
+  document.getElementById('tab-conclusion').style.display = name === 'conclusion' ? '' : 'none';
+  if (name === 'analysis') loadAnalysis();
+  if (name === 'config') loadConfig();
+  if (name === 'conclusion') loadConclusion();
+};
+
+// Init
+loadStatus();
+loadMaster();
+</script>
+</body>
+</html>
